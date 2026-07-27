@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سامانه مانیتورینگ بازیکنان آکادمی سپاهان</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+  <style>
+    body {
+      font-family: Tahoma, sans-serif;
+      background: #111827;
+      color: #f3f4f6;
+    }
+    .glass {
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .card {
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .section-title {
+      color: #facc15;
+      font-weight: 800;
+      font-size: 1.15rem;
+      margin-bottom: 1rem;
+    }
+    .status-good { background: #14532d; color: #bbf7d0; }
+    .status-acceptable { background: #1e3a8a; color: #bfdbfe; }
+    .status-average { background: #78350f; color: #fde68a; }
+    .status-high { background: #7c2d12; color: #fdba74; }
+    .status-critical { background: #7f1d1d; color: #fecaca; }
+    .critical-row { background: rgba(127, 29, 29, 0.22); }
+    .monitor-row { background: rgba(120, 53, 15, 0.18); }
+    .safe-row { background: rgba(20, 83, 45, 0.10); }
+
+    input, select, textarea {
+      background: #111827 !important;
+      color: #f9fafb !important;
+      border: 1px solid #374151 !important;
+      border-radius: 0.75rem !important;
+      padding: 0.7rem 0.5rem !important;
+      width: 100%;
+      outline: none;
+      font-size: 0.85rem;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #facc15 !important;
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.18);
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #374151; }
+    .btn { border: none; border-radius: 0.8rem; padding: 0.75rem 1rem; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn-yellow { background: #facc15; color: #111827; }
+    .btn-blue { background: #2563eb; color: white; }
+    .btn-green { background: #16a34a; color: white; }
+    .btn-red { background: #dc2626; color: white; }
+    .btn-gray { background: #4b5563; color: white; }
+    .mini-stat { border-radius: 1rem; padding: 1rem; background: linear-gradient(145deg, #1f2937, #111827); border: 1px solid #374151; }
+    .hidden { display: none !important; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; color: black !important; }
+      .card, .glass, .mini-stat { background: white !important; color: black !important; border: 1px solid #ddd !important; box-shadow: none !important; }
+      table, th, td { color: black !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div id="login-screen" class="fixed inset-0 flex items-center justify-center bg-black/80 z-50 p-4">
+    <div class="card w-full max-w-md p-8 text-center">
+      <h1 class="text-2xl font-extrabold text-yellow-400 mb-2">ورود به سامانه مانیتورینگ</h1>
+      <p class="text-gray-300 mb-6">آکادمی فوتبال سپاهان - واحد پایش و تحلیل</p>
+      <input id="pass-input" type="password" placeholder="رمز ورود را وارد کنید" class="mb-4">
+      <button onclick="checkLogin()" class="btn btn-yellow w-full">ورود</button>
+      <p id="login-err" class="text-red-400 mt-4 hidden">رمز ورود اشتباه است.</p>
+    </div>
+  </div>  <!-- محتوای اصلی -->
+  <div id="main-content" class="hidden">
+    <header class="bg-gradient-to-l from-yellow-500 to-amber-300 text-black py-6 shadow-lg">
+      <div class="max-w-7xl mx-auto px-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 class="text-2xl md:text-3xl font-extrabold">سامانه مانیتورینگ آنلاین بازیکنان آکادمی سپاهان</h1>
+            <p class="font-semibold mt-1">مدل پایش RPE - Hooper | داشبورد ثبت، تحلیل و تصمیم‌سازی</p>
+          </div>
+          <div class="text-sm font-bold bg-black/10 rounded-xl px-4 py-3">
+            تاریخ امروز: <span id="current-date-display"></span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <!-- بخش معرفی -->
+      <section class="card p-6">
+        <h2 class="section-title"><i class="fas fa-circle-info ml-2"></i>معرفی سامانه</h2>
+        <div class="grid md:grid-cols-2 gap-6 text-sm leading-8 text-gray-200">
+          <div>
+            <p class="mb-4">این سامانه برای <strong class="text-yellow-400">پایش روزانه</strong> طراحی شده است. مقادیر هوپر از 1 (عالی) تا 5 (بحرانی) و RPE از 1 (بسیار سبک) تا 10 (بیشترین فشار) است.</p>
+            <div class="space-y-3">
+              <div class="glass rounded-xl p-3"><strong class="text-yellow-400">RPE</strong>: فشار ادراک‌شده تمرین</div>
+              <div class="glass rounded-xl p-3"><strong class="text-yellow-400">Hooper</strong>: مجموع شاخص‌های ریکاوری</div>
+            </div>
+          </div>
+          <div class="glass rounded-xl p-4 text-sm leading-7">
+            <div class="font-bold text-yellow-400 mb-2">راهنمای وضعیت Hooper (مجموع):</div>
+            <ul class="grid grid-cols-2 gap-1 text-gray-300 text-xs">
+              <li>0-2: ایمن</li><li>3-5: قابل قبول</li><li>6-9: احتیاط</li><li>10-14: پایش</li><li>15+: بحرانی</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- فرم ثبت اطلاعات -->
+      <section class="card p-6">
+        <h2 class="section-title"><i class="fas fa-clipboard-list ml-2"></i>فرم ثبت اطلاعات بازیکن</h2>
+        <form id="record-form" class="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <input type="hidden" id="edit-id" value="">
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">نام بازیکن</label>
+            <input id="p-name" type="text" required placeholder="مثلاً: محمد رضایی">
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">رده سنی</label>
+            <select id="p-category" required>
+              <option value="">انتخاب کنید</option>
+              <option value="13">13 سال</option>
+              <option value="14">14 سال</option>
+              <option value="15">15 سال</option>
+              <option value="نوجوانان">نوجوانان</option>
+              <option value="18 سال الف">18 سال الف</option>
+              <option value="18 سال ب">18 سال ب</option>
+              <option value="جوانان">جوانان</option>
+              <option value="امید">امید</option>
+              <option value="بزرگسالان ب">بزرگسالان ب</option>
+              <option value="بزرگسالان برتر">بزرگسالان برتر</option>
+            </select>
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">قد (سانتی‌متر)</label>
+            <input id="p-height" type="number" min="50" required placeholder="165">
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">وزن (کیلوگرم)</label>
+            <input id="p-weight" type="number" min="20" step="0.1" required placeholder="56">
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">مدت تمرین (دقیقه)</label>
+            <input id="p-duration" type="number" min="1" required placeholder="90">
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">RPE (فشار تمرین)</label>
+            <select id="p-rpe" required>
+              <option value="1">1 (خیلی خیلی سبک)</option>
+              <option value="2">2 (خیلی سبک)</option>
+              <option value="3">3 (سبک)</option>
+              <option value="4">4 (متوسط - کم)</option>
+              <option value="5">5 (متوسط)</option>
+              <option value="6">6 (کمی سخت)</option>
+              <option value="7">7 (سخت)</option>
+              <option value="8">8 (خیلی سخت)</option>
+              <option value="9">9 (بسیار سخت)</option>
+              <option value="10">10 (بیشترین فشار)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">خواب</label>
+            <select id="h-sleep" required>
+              <option value="1">1 (عالی)</option>
+              <option value="2">2 (خوب)</option>
+              <option value="3">3 (متوسط)</option>
+              <option value="4">4 (کم/نامناسب)</option>
+              <option value="5">5 (خیلی بد)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">استرس</label>
+            <select id="h-stress" required>
+              <option value="1">1 (بدون استرس)</option>
+              <option value="2">2 (کم)</option>
+              <option value="3">3 (متوسط)</option>
+              <option value="4">4 (زیاد)</option>
+              <option value="5">5 (بسیار زیاد)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">کوفتگی (DOMS)</label>
+            <select id="h-doms" required>
+              <option value="1">1 (بدون درد)</option>
+              <option value="2">2 (خیلی کم)</option>
+              <option value="3">3 (متوسط)</option>
+              <option value="4">4 (زیاد)</option>
+              <option value="5">5 (شدید)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">خستگی</label>
+            <select id="h-fatigue" required>
+              <option value="1">1 (شاداب)</option>
+              <option value="2">2 (کمی خسته)</option>
+              <option value="3">3 (متوسط)</option>
+              <option value="4">4 (خسته)</option>
+              <option value="5">5 (فرسوده)</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block mb-2 text-sm text-gray-300">تاریخ و ساعت ثبت</label>
+            <input id="p-datetime" type="datetime-local" required>
+          </div>
+          <div class="md:col-span-2 xl:col-span-4 flex flex-wrap gap-3 pt-2">
+            <button type="submit" id="submit-btn" class="btn btn-yellow"><i class="fas fa-save ml-1"></i>ثبت اطلاعات</button>
+            <button type="button" id="cancel-edit-btn" onclick="cancelEdit()" class="btn btn-gray hidden"><i class="fas fa-times ml-1"></i>لغو ویرایش</button>
+          </div>
+        </form>
+      </section>      <!-- فیلترها و خروجی‌ها -->
+      <section class="card p-6 no-print">
+        <h2 class="section-title"><i class="fas fa-filter ml-2"></i>جستجو، فیلتر و خروجی داده‌ها</h2>
+        <div class="grid md:grid-cols-4 gap-4 items-end">
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">فیلتر رده سنی</label>
+            <select id="filter-category" onchange="renderData()">
+              <option value="">همه رده‌ها</option>
+              <option value="13">13 سال</option>
+              <option value="14">14 سال</option>
+              <option value="15">15 سال</option>
+              <option value="نوجوانان">نوجوانان</option>
+              <option value="18 سال الف">18 سال الف</option>
+              <option value="18 سال ب">18 سال ب</option>
+              <option value="جوانان">جوانان</option>
+              <option value="امید">امید</option>
+              <option value="بزرگسالان ب">بزرگسالان ب</option>
+              <option value="بزرگسالان برتر">بزرگسالان برتر</option>
+            </select>
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">جستجوی نام بازیکن</label>
+            <input id="search-name" type="text" oninput="renderData()" placeholder="نام را بنویسید...">
+          </div>
+          <div>
+            <label class="block mb-2 text-sm text-gray-300">بازه زمانی</label>
+            <select id="filter-time" onchange="renderData()">
+              <option value="all">همه زمان‌ها</option>
+              <option value="today">امروز</option>
+              <option value="week">یک هفته اخیر</option>
+              <option value="month">یک ماه اخیر</option>
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="exportToExcel()" class="btn btn-green flex-1 text-sm"><i class="fas fa-file-excel ml-1"></i>خروجی Excel</button>
+            <button onclick="window.print()" class="btn btn-blue flex-1 text-sm"><i class="fas fa-print ml-1"></i>چاپ گزارش</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- خلاصه وضعیت و نمودارها -->
+      <section class="grid lg:grid-cols-3 gap-6">
+        <!-- کارت‌های آمار -->
+        <div class="space-y-4 lg:col-span-1">
+          <div class="mini-stat">
+            <div class="text-xs text-gray-400">تعداد کل رکوردها</div>
+            <div id="stat-total" class="text-2xl font-bold text-yellow-400 mt-1">0</div>
+          </div>
+          <div class="mini-stat">
+            <div class="text-xs text-gray-400">میانگین بار تمرینی (TL)</div>
+            <div id="stat-avg-tl" class="text-2xl font-bold text-blue-400 mt-1">0</div>
+          </div>
+          <div class="mini-stat">
+            <div class="text-xs text-gray-400">میانگین شاخص هوپر (مجموع)</div>
+            <div id="stat-avg-hooper" class="text-2xl font-bold text-green-400 mt-1">0</div>
+          </div>
+        </div>
+        <!-- نمودار بار تمرینی -->
+        <div class="card p-6 lg:col-span-2">
+          <h2 class="section-title"><i class="fas fa-chart-line ml-2"></i>نمودار بار تمرینی بازیکنان (Training Load)</h2>
+          <div class="h-64 relative">
+            <canvas id="tlChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- جدول اطلاعات -->
+      <section class="card p-6 overflow-hidden">
+        <h2 class="section-title"><i class="fas fa-table ml-2"></i>لیست مانیتورینگ روزانه</h2>
+        <div class="overflow-x-auto">
+          <table class="text-right">
+            <thead>
+              <tr class="bg-gray-800 text-yellow-400 text-xs md:text-sm">
+                <th class="p-3">نام بازیکن</th>
+                <th class="p-3">رده سنی</th>
+                <th class="p-3">قد / وزن</th>
+                <th class="p-3">شاخص Hooper</th>
+                <th class="p-3">وضعیت هوپر</th>
+                <th class="p-3">مدت × RPE (بار تمرین)</th>
+                <th class="p-3">تاریخ و ساعت</th>
+                <th class="p-3 no-print">عملیات</th>
+              </tr>
+            </thead>
+            <tbody id="data-table-body" class="text-sm">
+              <!-- ردیف‌ها توسط جاوااسکریپت تزریق می‌شوند -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="text-center py-6 text-xs text-gray-500 border-t border-gray-800 mt-8">
+      طراحی شده برای واحد آنالیز و مانیتورینگ آکادمی سپاهان اصفهان
+    </footer>
+  </div>
+
+  <script>
+    const PASS_CODE = "11763";
+    let database = [];
+    let myChart = null;
+
+    // بارگذاری داده اولیه
+    document.addEventListener("DOMContentLoaded", () => {
+      const stored = localStorage.getItem("sepahan_monitoring_data");
+      if (stored) {
+        database = JSON.parse(stored);
+      }
+      setCurrentDate();
+      setDefaultDateTime();
+    });
+
+    function checkLogin() {
+      const pass = document.getElementById("pass-input").value;
+      if (pass === PASS_CODE) {
+        document.getElementById("login-screen").classList.add("hidden");
+        document.getElementById("main-content").classList.remove("hidden");
+        renderData();
+      } else {
+        const err = document.getElementById("login-err");
+        err.classList.remove("hidden");
+        setTimeout(() => err.classList.add("hidden"), 3000);
+      }
+    }
+
+    function setCurrentDate() {
+      const now = new Date();
+      const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+      document.getElementById("current-date-display").innerText = now.toLocaleDateString('fa-IR', options);
+    }
+
+    function setDefaultDateTime() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      const localISOTime = (new Date(now - offset)).toISOString().slice(0, 16);
+      document.getElementById("p-datetime").value = localISOTime;
+    }
+
+    // فرمول‌های محاسباتی
+    function calcHooper(sleep, stress, doms, fatigue) {
+      return (sleep + stress + doms + fatigue) - 4;
+    }
+
+    function getHooperStatus(score) {
+      if (score <= 2) return { text: "ایمن (0-2)", class: "status-good" };
+      if (score <= 5) return { text: "قابل قبول (3-5)", class: "status-acceptable" };
+      if (score <= 9) return { text: "احتیاط (6-9)", class: "status-average" };
+      if (score <= 14) return { text: "پایش (10-14)", class: "status-high" };
+      return { text: "بحرانی (+15)", class: "status-critical" };
+    }
+
+    // ثبت یا ویرایش
+    document.getElementById("record-form").addEventListener("submit", function(e) {
+      e.preventDefault();
+
+      const editId = document.getElementById("edit-id").value;
+      const name = document.getElementById("p-name").value;
+      const category = document.getElementById("p-category").value;
+      const height = parseFloat(document.getElementById("p-height").value);
+      const weight = parseFloat(document.getElementById("p-weight").value);
+      const duration = parseInt(document.getElementById("p-duration").value);
+      const rpe = parseInt(document.getElementById("p-rpe").value);
+      const sleep = parseInt(document.getElementById("h-sleep").value);
+      const stress = parseInt(document.getElementById("h-stress").value);
+      const doms = parseInt(document.getElementById("h-doms").value);
+      const fatigue = parseInt(document.getElementById("h-fatigue").value);
+      const datetime = document.getElementById("p-datetime").value;
+
+      const hooperScore = calcHooper(sleep, stress, doms, fatigue);
+      const trainingLoad = duration * rpe;
+
+      const recordData = {
+        id: editId ? editId : Date.now().toString(),
+        name, category, height, weight, duration, rpe,
+        sleep, stress, doms, fatigue, hooperScore, trainingLoad, datetime
+      };
+
+      if (editId) {
+        const idx = database.findIndex(r => r.id === editId);
+        if (idx !== -1) database[idx] = recordData;
+        cancelEdit();
+      } else {
+        database.push(recordData);
+      }
+
+      saveData();
+      renderData();
+      this.reset();
+      setDefaultDateTime();
+    });
+
+    function saveData() {
+      localStorage.setItem("sepahan_monitoring_data", JSON.stringify(database));
+    }
+
+    function deleteRecord(id) {
+      if (confirm("آیا از حذف این مورد مطمئن هستید؟")) {
+        database = database.filter(r => r.id !== id);
+        saveData();
+        renderData();
+      }
+    }
+
+    function editRecord(id) {
+      const rec = database.find(r => r.id === id);
+      if (!rec) return;
+
+      document.getElementById("edit-id").value = rec.id;
+      document.getElementById("p-name").value = rec.name;
+      document.getElementById("p-category").value = rec.category;
+      document.getElementById("p-height").value = rec.height;
+      document.getElementById("p-weight").value = rec.weight;
+      document.getElementById("p-duration").value = rec.duration;
+      document.getElementById("p-rpe").value = rec.rpe;
+      document.getElementById("h-sleep").value = rec.sleep;
+      document.getElementById("h-stress").value = rec.stress;
+      document.getElementById("h-doms").value = rec.doms;
+      document.getElementById("h-fatigue").value = rec.fatigue;
+      document.getElementById("p-datetime").value = rec.datetime;
+
+      document.getElementById("submit-btn").innerHTML = '<i class="fas fa-check ml-1"></i>اعمال تغییرات';
+      document.getElementById("cancel-edit-btn").classList.remove("hidden");
+      window.scrollTo({ top: 300, behavior: 'smooth' });
+    }
+
+    function cancelEdit() {
+      document.getElementById("edit-id").value = "";
+      document.getElementById("record-form").reset();
+      document.getElementById("submit-btn").innerHTML = '<i class="fas fa-save ml-1"></i>ثبت اطلاعات';
+      document.getElementById("cancel-edit-btn").classList.add("hidden");
+      setDefaultDateTime();
+    }
+
+    // فیلتر و رندر
+    function renderData() {
+      const catVal = document.getElementById("filter-category").value;
+      const searchVal = document.getElementById("search-name").value.trim().toLowerCase();
+      const timeVal = document.getElementById("filter-time").value;
+
+      let filtered = database;
+
+      if (catVal) {
+        filtered = filtered.filter(r => r.category === catVal);
+      }
+      if (searchVal) {
+        filtered = filtered.filter(r => r.name.toLowerCase().includes(searchVal));
+      }
+      if (timeVal !== "all") {
+        const now = new Date();
+        filtered = filtered.filter(r => {
+          const recDate = new Date(r.datetime);
+          const diffTime = Math.abs(now - recDate);
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          if (timeVal === "today") return diffDays <= 1;
+          if (timeVal === "week") return diffDays <= 7;
+          if (timeVal === "month") return diffDays <= 30;
+          return true;
+        });
+      }
+
+      // محاسبه آمارها
+      const total = filtered.length;
+      document.getElementById("stat-total").innerText = total;
+
+      const sumTl = filtered.reduce((acc, curr) => acc + curr.trainingLoad, 0);
+      const avgTl = total > 0 ? Math.round(sumTl / total) : 0;
+      document.getElementById("stat-avg-tl").innerText = avgTl;
+
+      const sumHooper = filtered.reduce((acc, curr) => acc + curr.hooperScore, 0);
+      const avgHooper = total > 0 ? (sumHooper / total).toFixed(1) : "0";
+      document.getElementById("stat-avg-hooper").innerText = avgHooper;
+
+      // ساخت ردیف‌های جدول
+      const tbody = document.getElementById("data-table-body");
+      tbody.innerHTML = "";
+
+      filtered.forEach(r => {
+        const status = getHooperStatus(r.hooperScore);
+        let rowClass = "safe-row";
+        if (r.hooperScore >= 10) rowClass = "critical-row";
+        else if (r.hooperScore >= 6) rowClass = "monitor-row";
+
+        const formattedDate = new Date(r.datetime).toLocaleDateString('fa-IR', {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+
+        const row = `
+          <tr class="${rowClass} border-b border-gray-800 hover:bg-gray-800/50 transition">
+            <td class="p-3 font-semibold text-white">${r.name}</td>
+            <td class="p-3">${r.category}</td>
+            <td class="p-3 text-gray-300">${r.height} / ${r.weight}</td>
+            <td class="p-3 font-bold">${r.hooperScore} <span class="text-xs text-gray-500">(خ:${r.sleep}، ا:${r.stress}، ک:${r.doms}، خ:${r.fatigue})</span></td>
+            <td class="p-3"><span class="px-2 py-1 text-xs font-bold rounded-lg ${status.class}">${status.text}</span></td>
+            <td class="p-3 font-bold text-yellow-400">${r.trainingLoad} <span class="text-xs text-gray-500">(${r.duration}دقیقه × RPE ${r.rpe})</span></td>
+            <td class="p-3 text-xs text-gray-400" dir="ltr">${formattedDate}</td>
+            <td class="p-3 space-x-1 space-x-reverse no-print">
+              <button onclick="editRecord('${r.id}')" class="text-blue-400 hover:text-blue-300 p-1"><i class="fas fa-edit"></i></button>
+              <button onclick="deleteRecord('${r.id}')" class="text-red-400 hover:text-red-300 p-1"><i class="fas fa-trash"></i></button>
+            </td>
+          </tr>
+        `;
+        tbody.insertAdjacentHTML("beforeend", row);
+      });
+
+      updateChart(filtered);
+    }
+
+    // به‌روزرسانی نمودار Chart.js
+    function updateChart(data) {
+      const ctx = document.getElementById('tlChart').getContext('2d');
+      const labels = data.map(r => r.name);
+      const datasetTL = data.map(r => r.trainingLoad);
+      const datasetHooper = data.map(r => r.hooperScore * 100); // مقیاس جهت نمایش هماهنگ در یک نمودار
+
+      if (myChart) {
+        myChart.destroy();
+      }
+
+      myChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'بار تمرینی (TL)',
+              data: datasetTL,
+              backgroundColor: 'rgba(250, 204, 21, 0.75)',
+              borderColor: '#facc15',
+              borderWidth: 1
+            },
+            {
+              label: 'شاخص هوپر (امتیاز × 100)',
+              data: datasetHooper,
+              type: 'line',
+              borderColor: '#10b981',
+              borderWidth: 2,
+              fill: false,
+              tension: 0.3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: {
+                color: '#9ca3af',
+                font: { family: 'Tahoma', size: 10 }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255,255,255,0.05)' },
+              ticks: { color: '#9ca3af', font: { family: 'Tahoma', size: 9 } }
+            },
+            y: {
+              grid: { color: 'rgba(255,255,255,0.05)' },
+              ticks: { color: '#9ca3af' }
+            }
+          }
+        }
+      });
+    }
+
+    // خروجی اکسل با SheetJS
+    function exportToExcel() {
+      if (database.length === 0) {
+        alert("داده‌ای برای خروجی وجود ندارد!");
+        return;
+      }
+      const dataToExport = database.map(r => ({
+        'نام بازیکن': r.name,
+        'رده سنی': r.category,
+        'قد (سانتی‌متر)': r.height,
+        'وزن (کیلوگرم)': r.weight,
+        'مدت زمان (دقیقه)': r.duration,
+        'شاخص RPE': r.rpe,
+        'بار تمرین (TL)': r.trainingLoad,
+        'خواب': r.sleep,
+        'استرس': r.stress,
+        'کوفتگی (DOMS)': r.doms,
+        'خستگی': r.fatigue,
+        'شاخص هوپر': r.hooperScore,
+        'تاریخ ثبت': r.datetime
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Monitoring Data");
+      
+      // تنظیم جهت راست به چپ برای فایل اکسل
+      if(!worksheet['!views']) worksheet['!views'] = [];
+      worksheet['!views'].push({RTL: true});
+
+      XLSX.writeFile(workbook, "Sepahan_Monitoring_Report.xlsx");
+    }
+  </script>
+</body>
+</html>
+
+
